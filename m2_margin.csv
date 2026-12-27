@@ -1,0 +1,13 @@
+hour_band,city,orders,cm_per_order
+1. night 00-04,Bengaluru,10070,-1.77
+1. night 00-04,Gurugram,5239,-50.65
+1. night 00-04,Hyderabad,5061,-52.14
+1. night 00-04,Mumbai,8973,-9.41
+3. 06-22,Bengaluru,43722,97.91
+3. 06-22,Gurugram,23159,98.46
+3. 06-22,Hyderabad,23025,97.78
+3. 06-22,Mumbai,39821,97.91
+4. 22-24,Bengaluru,4957,88.85
+4. 22-24,Gurugram,2611,90.26
+4. 22-24,Hyderabad,2556,91.37
+4. 22-24,Mumbai,4532,90.41

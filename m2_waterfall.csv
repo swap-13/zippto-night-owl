@@ -1,0 +1,4 @@
+hour_band,orders,gmv,discount,gross_margin_on_goods,delivery_fee,net_revenue,rider_cost,packaging_cost,store_cost,contribution_margin
+1. night 00-04,29343,475.08,10.84,102.13,11.58,113.71,58.0,7.0,70.23,-21.52
+3. 06-22,129727,575.28,11.73,123.98,15.0,138.98,34.0,7.0,0.0,97.98
+4. 22-24,14656,575.48,11.74,124.02,15.0,139.02,42.0,7.0,0.0,90.02

@@ -1,0 +1,107 @@
+q,question,answer,query
+1,Delivered orders after cleaning (16 weeks)," delivered_orders
+           316981",SELECT COUNT(*) AS delivered_orders FROM orders
+2,Net GMV by city since launch,"     city     net_gmv
+Bengaluru 32123771.74
+   Mumbai 29164027.49
+ Gurugram 17017372.66
+Hyderabad 16815852.52","SELECT o.city,
+       ROUND(SUM(o.gmv + COALESCE(r.gmv, 0)), 2) AS net_gmv   -- refund gmv is negative
+FROM since_launch o
+LEFT JOIN refunds r ON r.order_id = o.order_id
+GROUP BY o.city
+ORDER BY net_gmv DESC"
+3,Night share of orders since launch (%)," night_share_pct
+           16.89","SELECT ROUND(100.0 * AVG(period = 'night'), 2) AS night_share_pct FROM since_launch"
+4,"Average order value, night vs day","period  orders    aov
+   day  144383 575.30
+ night   29343 475.08","SELECT period, COUNT(*) AS orders, ROUND(AVG(gmv), 2) AS aov
+FROM since_launch GROUP BY period"
+5,"On-time %, night vs day","period  on_time_pct
+   day        66.58
+ night        80.31","SELECT period, ROUND(100.0 * AVG(delivered_minutes <= promised_minutes), 2) AS on_time_pct
+FROM since_launch GROUP BY period"
+6,"Contribution margin per order, night vs day","period  cm_per_order
+   day         97.17
+ night        -21.52","WITH line AS (              -- margin of each order before the night store cost
+  SELECT o.period, o.city,
+         c.gross_margin_on_goods * (o.gmv - o.discount) + o.delivery_fee
+         - rc.rider_cost_per_order - c.packaging_cost_per_order AS margin
+  FROM since_launch o
+  JOIN rider_cost rc ON rc.hour = o.hr
+  CROSS JOIN cost c
+),
+nights AS (                 -- every night since launch, up to the last day in the data
+  SELECT COUNT(DISTINCT date(created_ist)) AS n FROM since_launch
+),
+store_cost AS (             -- all night-enabled stores x all nights, even with zero orders
+  SELECT s.city, COUNT(*) * n.n * c.night_store_cost_per_store_per_night_inr AS cost
+  FROM stores s CROSS JOIN nights n CROSS JOIN cost c
+  WHERE s.night_enabled = 1
+  GROUP BY s.city
+)
+
+SELECT period,
+       ROUND((SUM(margin) - CASE WHEN period = 'night'
+              THEN (SELECT SUM(cost) FROM store_cost) ELSE 0 END) / COUNT(*), 2) AS cm_per_order
+FROM line GROUP BY period"
+7,Night contribution margin per order by city (worst first),"     city  night_cm_per_order
+Hyderabad              -52.14
+ Gurugram              -50.65
+   Mumbai               -9.41
+Bengaluru               -1.77","WITH line AS (              -- margin of each order before the night store cost
+  SELECT o.period, o.city,
+         c.gross_margin_on_goods * (o.gmv - o.discount) + o.delivery_fee
+         - rc.rider_cost_per_order - c.packaging_cost_per_order AS margin
+  FROM since_launch o
+  JOIN rider_cost rc ON rc.hour = o.hr
+  CROSS JOIN cost c
+),
+nights AS (                 -- every night since launch, up to the last day in the data
+  SELECT COUNT(DISTINCT date(created_ist)) AS n FROM since_launch
+),
+store_cost AS (             -- all night-enabled stores x all nights, even with zero orders
+  SELECT s.city, COUNT(*) * n.n * c.night_store_cost_per_store_per_night_inr AS cost
+  FROM stores s CROSS JOIN nights n CROSS JOIN cost c
+  WHERE s.night_enabled = 1
+  GROUP BY s.city
+)
+
+SELECT l.city, ROUND((SUM(l.margin) - s.cost) / COUNT(*), 2) AS night_cm_per_order
+FROM line l JOIN store_cost s ON s.city = l.city
+WHERE l.period = 'night'
+GROUP BY l.city, s.cost
+ORDER BY night_cm_per_order"
+8,Night repeat rate (%)," night_customers  repeaters  repeat_rate_pct
+            8968       7687            85.72","WITH per_customer AS (
+  SELECT customer_id, COUNT(*) AS n FROM since_launch
+  WHERE period = 'night' GROUP BY customer_id
+)
+SELECT COUNT(*) AS night_customers, SUM(n >= 2) AS repeaters,
+       ROUND(100.0 * AVG(n >= 2), 2) AS repeat_rate_pct
+FROM per_customer"
+9,"Refund rate, night vs day (% of GMV)","period  refund_rate_pct
+   day             1.81
+ night             2.72","SELECT o.period,
+       ROUND(100.0 * SUM(COALESCE(-r.gmv, 0)) / SUM(o.gmv), 2) AS refund_rate_pct
+FROM since_launch o
+LEFT JOIN refunds r ON r.order_id = o.order_id
+GROUP BY o.period"
+10,Duplicate order rows removed,3702,"len(df) - len(df.drop_duplicates())  # after fixing id, city, time"
+11,Raw rows with UTC timestamps,102224,raw['created_at'].str.endswith('Z').sum()
+12,Experiment: night orders per assigned user and % lift,"experiment_group  users  orders  orders_per_user  lift_vs_control_pct
+         control  20902   13589           0.6501                 0.00
+   free_delivery  21098   15754           0.7467                14.85","WITH per_user AS (          -- every assigned user, including those with zero night orders
+  SELECT e.customer_id, e.experiment_group, COUNT(o.order_id) AS night_orders
+  FROM experiment e
+  LEFT JOIN since_launch o ON o.customer_id = e.customer_id AND o.period = 'night'
+  GROUP BY e.customer_id, e.experiment_group
+),
+g AS (
+  SELECT experiment_group, COUNT(*) AS users, SUM(night_orders) AS orders,
+         AVG(night_orders) AS per_user
+  FROM per_user GROUP BY experiment_group
+)
+SELECT experiment_group, users, orders, ROUND(per_user, 4) AS orders_per_user,
+       ROUND(100.0 * (per_user / (SELECT per_user FROM g WHERE experiment_group = 'control') - 1), 2) AS lift_vs_control_pct
+FROM g"
